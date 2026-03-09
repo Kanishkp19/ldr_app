@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return request.auth.uid == uid;
+    }
+
+    function isValidImage() {
+      return request.resource.contentType.matches('image/.*')
+          && request.resource.size < 10 * 1024 * 1024; // 10 MB
+    }
+
+    function isValidVideo() {
+      return request.resource.contentType.matches('video/.*')
+          && request.resource.size < 25 * 1024 * 1024; // 25 MB
+    }
+
+    function isValidAudio() {
+      return request.resource.contentType.matches('audio/.*')
+          && request.resource.size < 5 * 1024 * 1024; // 5 MB
+    }
+
+    // ── Avatars ─────────────────────────────────────────────────────────────
+    // Users can upload/update their own avatar. Anyone signed-in can read.
+
+    match /avatars/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId) && isValidImage();
+    }
+
+    // ── Chat media ───────────────────────────────────────────────────────────
+    // Any authenticated user can read (partner must access media).
+    // Write is unrestricted per-couple for now (could add couple membership
+    // check here via Firestore lookup if stricter access is needed).
+
+    match /messages/{coupleId}/image/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isValidImage();
+    }
+
+    match /messages/{coupleId}/video/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isValidVideo();
+    }
+
+    match /messages/{coupleId}/voice/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isValidAudio();
+    }
+
+    // ── Memories ─────────────────────────────────────────────────────────────
+    match /memories/{coupleId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isValidImage();
+    }
+
+    // Deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
